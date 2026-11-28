@@ -24,7 +24,7 @@ owns the persistence and the UI.
 | `personalities/roger/` | Ebert-style film-critic voice — used only by the recommend write-up. Rate confirmations and recall replies stay in the default assistant voice. |
 
 The Want to See list is persisted as
-`(me:AssistantUser)-[:WANTS_TO_SEE]->(w:MovieWatchlistEntry)`. Each entry is keyed by
+`(me:WorldsUser)-[:WANTS_TO_SEE]->(w:MovieWatchlistEntry)`. Each entry is keyed by
 `<userId>::<imdbId>`, so saving a film twice updates one node. Its `OF` relationship uses the
 same IMDb-backed virtual movie spine as ratings when full metadata is needed.
 
@@ -56,14 +56,14 @@ call, ~20–40s), web-grounded (LLM + web search, ~30–60s).
 **Instant**
 ```cypher
 -- Your top-rated films
-MATCH (me:AssistantUser)-[:RATED]->(r:MovieRating)
+MATCH (me:WorldsUser)-[:RATED]->(r:MovieRating)
 RETURN r.title, r.rating ORDER BY r.rating DESC, r.title LIMIT 15
 ```
 
 **Generative (SIMILAR_TO / fan-IN summary / two-stage SUGGESTS)**
 ```cypher
 -- Recommendations from films you LOVED, best-rated first, excluding what you've seen
-MATCH (me:AssistantUser)-[:RATED]->(rt:MovieRating) WHERE rt.rating >= 8
+MATCH (me:WorldsUser)-[:RATED]->(rt:MovieRating) WHERE rt.rating >= 8
 MATCH (rt)-[:SIMILAR_TO]->(m:Movie)
 WHERE NOT EXISTS { (me)-[:RATED]->(seen:MovieRating) WHERE seen.imdbId = m.imdbId }
 RETURN DISTINCT m.title, m.year, m.director, m.imdbRating
@@ -71,13 +71,13 @@ ORDER BY m.imdbRating DESC LIMIT 15
 ```
 ```cypher
 -- Your taste in ~100 words (a fan-IN aggregate node over all your ratings)
-MATCH (me:AssistantUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary)
+MATCH (me:WorldsUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary)
 RETURN ts.summary, ts.count
 ```
 ```cypher
 -- Recommendations from your WHOLE taste — a two-stage chain (fan-IN summary → fan-OUT SUGGESTS).
 -- This is the TasteBasedRecommendations view.
-MATCH (me:AssistantUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary)
+MATCH (me:WorldsUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary)
 MATCH (ts)-[:SUGGESTS]->(m:Movie)
 WHERE NOT EXISTS { (me)-[:RATED]->(seen:MovieRating) WHERE seen.imdbId = m.imdbId }
 RETURN DISTINCT m.title, m.year, m.imdbRating, m.plot,
@@ -86,7 +86,7 @@ ORDER BY m.imdbRating DESC
 ```
 ```cypher
 -- Films you'd probably HATE (SIMILAR_TO anchored on your LOW ratings)
-MATCH (me:AssistantUser)-[:RATED]->(rt:MovieRating) WHERE rt.rating <= 4
+MATCH (me:WorldsUser)-[:RATED]->(rt:MovieRating) WHERE rt.rating <= 4
 MATCH (rt)-[:SIMILAR_TO]->(m:Movie)
 WHERE NOT EXISTS { (me)-[:RATED]->(seen:MovieRating) WHERE seen.imdbId = m.imdbId }
 RETURN DISTINCT m.title, m.year
@@ -95,7 +95,7 @@ RETURN DISTINCT m.title, m.year
 **Filters + streaming (SIMILAR_TO ∩ AVAILABLE_ON ∩ SUBSCRIBES_TO)**
 ```cypher
 -- French/Italian, pre-1980, under 100 minutes
-MATCH (me:AssistantUser)-[:RATED]->(rt:MovieRating) WHERE rt.rating >= 8
+MATCH (me:WorldsUser)-[:RATED]->(rt:MovieRating) WHERE rt.rating >= 8
 MATCH (rt)-[:SIMILAR_TO]->(m:Movie)
 WHERE NOT EXISTS { (me)-[:RATED]->(seen:MovieRating) WHERE seen.imdbId = m.imdbId }
   AND m.year < 1980 AND m.runtimeMinutes < 100
@@ -104,7 +104,7 @@ RETURN DISTINCT m.title, m.year, m.country, m.runtimeMinutes
 ```
 ```cypher
 -- Recommendations you can actually STREAM on a service you subscribe to
-MATCH (me:AssistantUser)-[:RATED]->(rt:MovieRating) WHERE rt.rating >= 8
+MATCH (me:WorldsUser)-[:RATED]->(rt:MovieRating) WHERE rt.rating >= 8
 MATCH (rt)-[:SIMILAR_TO]->(m:Movie)
 WHERE NOT EXISTS { (me)-[:RATED]->(seen:MovieRating) WHERE seen.imdbId = m.imdbId }
   AND EXISTS { MATCH (m)-[:AVAILABLE_ON]->(s:StreamingService)
@@ -123,7 +123,7 @@ ORDER BY r.reviewDate DESC
 -- Your top-3 rated films AND their reviews, in ONE query. `rt` is a real MovieRating, so the WITH…LIMIT
 -- narrows it to your 3 highest ratings; OF then fetches each film (by imdbId) and HAS_REVIEW its reviews —
 -- both bounded to those 3, never your whole rated library. (rt)-[:OF]->(m) is the canonical spine hop.
-MATCH (me:AssistantUser)-[:RATED]->(rt:MovieRating)
+MATCH (me:WorldsUser)-[:RATED]->(rt:MovieRating)
 WITH rt ORDER BY rt.rating DESC LIMIT 3
 MATCH (rt)-[:OF]->(m:Movie)-[:HAS_REVIEW]->(r:MovieReview)
 RETURN m.title, r.publication, r.originalScore, r.verdict, r.url
@@ -144,7 +144,7 @@ carries THIS realm's own prompt parameters (see below).
 -- and only picks it's confident in. The ai block is a SOFT STEER + per-query tuning on the generative
 -- SIMILAR_TO edge: it colours what gets suggested, it is NOT a filter, so it must NOT also appear in a
 -- WHERE. The imdbRating / NOT-EXISTS below are the real filters.
-MATCH (me:AssistantUser)-[:RATED]->(rt:MovieRating) WHERE rt.rating >= 8
+MATCH (me:WorldsUser)-[:RATED]->(rt:MovieRating) WHERE rt.rating >= 8
 MATCH (rt)-[:SIMILAR_TO {ai: {hint: 'lean arthouse and slow-burn — contemplative, unhurried, character over plot',
                               model: 'chat_cheap', confidence: 0.7}}]->(m:Movie)
 WHERE NOT EXISTS { (me)-[:RATED]->(seen:MovieRating) WHERE seen.imdbId = m.imdbId }
@@ -155,7 +155,7 @@ ORDER BY m.imdbRating DESC LIMIT 15
 -- THIS realm's own prompt parameter, via the open {realm: {…}} namespace: both generative prompts
 -- opt into an `era` steer ({% if era %} … {{ era }} in producers/movie.yml). The engine carries
 -- any realm key verbatim; only keys the realm's prompt references have an effect.
-MATCH (me:AssistantUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary)
+MATCH (me:WorldsUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary)
 MATCH (ts)-[:SUGGESTS {realm: {era: 'the 1970s'}}]->(m:Movie)
 WHERE NOT EXISTS { (me)-[:RATED]->(seen:MovieRating) WHERE seen.imdbId = m.imdbId }
 RETURN DISTINCT m.title, m.year, m.director LIMIT 10
@@ -188,12 +188,12 @@ You can also click **Run** on the saved views in the console's **Views** tab: `M
 
 A `MovieRating` is attributed to a **person** — the current user *or* any contact — via
 `(Person)-[:RATED]->(MovieRating)`, and the rating carries `raterName`/`raterId`. Your own node
-(`AssistantUser`) is also a `Person`, so one uniform edge covers everyone and you can compare tastes across
+(`WorldsUser`) is also a `Person`, so one uniform edge covers everyone and you can compare tastes across
 people. (`MutualFavourites` / `RatingsByRater` / `DividedOpinions` are the saved forms of these.)
 
 ```cypher
 -- Films you and one named person both love
-MATCH (me:AssistantUser)-[:RATED]->(rm:MovieRating)              WHERE rm.rating >= 8
+MATCH (me:WorldsUser)-[:RATED]->(rm:MovieRating)              WHERE rm.rating >= 8
 MATCH (other:Person)-[:RATED]->(ro:MovieRating)
   WHERE other <> me AND other.name = 'Lynda M Coker'
     AND ro.rating >= 8 AND ro.imdbId = rm.imdbId
@@ -201,7 +201,7 @@ RETURN rm.title AS Film, rm.rating AS Mine, ro.rating AS Theirs ORDER BY Film
 ```
 ```cypher
 -- Whom do you share taste with? (data-only, no LLM)
-MATCH (me:AssistantUser)-[:RATED]->(rm:MovieRating)  WHERE rm.rating >= 8
+MATCH (me:WorldsUser)-[:RATED]->(rm:MovieRating)  WHERE rm.rating >= 8
 MATCH (other:Person)-[:RATED]->(ro:MovieRating)
   WHERE other <> me AND ro.rating >= 8 AND ro.imdbId = rm.imdbId
 RETURN other.name AS With, collect(rm.title) AS FilmsYouBothLove, count(*) AS Overlap
@@ -210,7 +210,7 @@ ORDER BY Overlap DESC
 ```cypher
 -- SHARED recommendations — films that appeal to BOTH, new to both. Two SIMILAR_TO fan-outs that intersect;
 -- this now works because a generative pick can name every anchor it resembles (sourceIndexes). ~1–2 min.
-MATCH (me:AssistantUser)-[:RATED]->(rm:MovieRating) WHERE rm.rating >= 8
+MATCH (me:WorldsUser)-[:RATED]->(rm:MovieRating) WHERE rm.rating >= 8
 MATCH (rm)-[:SIMILAR_TO]->(m:Movie)
 MATCH (other:Person)-[:RATED]->(ro:MovieRating) WHERE other.name = 'Lynda M Coker' AND ro.rating >= 8
 MATCH (ro)-[:SIMILAR_TO]->(m)

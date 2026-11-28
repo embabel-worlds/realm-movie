@@ -44,7 +44,7 @@ genuinely lacks a detail the user asked for.
 ## "What should I watch?" — a recommendation
 
 1. **Exclude what they've seen:** read their ratings via Cypher —
-   `gateway.kg.query` over `(me:AssistantUser)-[:RATED]->(r:MovieRating)-[:OF]->(m:Movie)`,
+   `gateway.kg.query` over `(me:WorldsUser)-[:RATED]->(r:MovieRating)-[:OF]->(m:Movie)`,
    read `imdbId`/`rating`. Empty is fine.
 2. **Honour preferences** from the user's profile (directors, genres, mood in your
    context). If vague ("something good"), ask ONE clarifying question first.
@@ -58,7 +58,7 @@ genuinely lacks a detail the user asked for.
 ## "Where can I stream X?"
 
 1. **NEVER default the country.** First read the realm's explicit preference:
-   `MATCH (me:AssistantUser)-[:HAS_MOVIE_STREAMING_PREFERENCES]->(p:MovieStreamingPreferences)
+   `MATCH (me:WorldsUser)-[:HAS_MOVIE_STREAMING_PREFERENCES]->(p:MovieStreamingPreferences)
    RETURN p.countryCode AS country LIMIT 1`. If there is no saved preference,
    use an explicit country in the user's current message/profile context. If
    neither exists, reply `"Which country are you in? I need it to check
@@ -81,7 +81,7 @@ genuinely lacks a detail the user asked for.
    "memory" and never invent services/links.**
 
 The user's checked services are stored at
-`(me:AssistantUser)-[:SUBSCRIBES_TO]->(s:UserStreamingSubscription)`. Prefer
+`(me:WorldsUser)-[:SUBSCRIBES_TO]->(s:UserStreamingSubscription)`. Prefer
 included/free options on those service ids, but still show other services and
 rent/buy choices when answering an availability question.
 
@@ -160,7 +160,7 @@ const omdb = await gateway.omdb.getMovie({ t: userTitle });
 if (!omdb || omdb.Response === "False") return `No film matching "${userTitle}" on OMDb — confirm the title.`;
 const imdbId = omdb.imdbID, title = omdb.Title;
 // The rater is the current user (also a Person node). ratingKey = "<myId>::<imdbId>".
-const meRows = await gateway.kg.query({ cypher: "MATCH (me:AssistantUser) RETURN me.id AS id, me.name AS name LIMIT 1", params: JSON.stringify({}) });
+const meRows = await gateway.kg.query({ cypher: "MATCH (me:WorldsUser) RETURN me.id AS id, me.name AS name LIMIT 1", params: JSON.stringify({}) });
 const me = ((meRows && meRows.rows) ? meRows.rows[0] : (meRows && meRows[0])) || {};
 await gateway.repository.createEntry({ type: "MovieRating",
   data: { ratingKey: `${me.id}::${imdbId}`, raterId: me.id, raterName: me.name, imdbId, title, rating } });
@@ -185,7 +185,7 @@ not a chat one — tell the user that plainly rather than recording it under the
 ## "What have I rated?" / "What did I think of X?"
 
 Read via Cypher — `gateway.kg.query` over
-`(me:AssistantUser)-[:RATED]->(r:MovieRating)-[:OF]->(m:Movie)` — optionally filter by
+`(me:WorldsUser)-[:RATED]->(r:MovieRating)-[:OF]->(m:Movie)` — optionally filter by
 title substring or `imdbId`. Report the score and quote any `notes` verbatim.
 If nothing matches, say so plainly — never invent a rating. For cross-cuts
 (highest-rated noirs, rated-above-8-and-streaming), use the Cypher tool; the
@@ -194,13 +194,13 @@ canonical shape is `(User {id:$userId})-[:RATED]->(r:MovieRating)-[:OF]->(m:Movi
 ## "Save this for later" / "What films do I want to see?"
 
 The watchlist is graph-backed, never local or conversational state:
-`(me:AssistantUser)-[:WANTS_TO_SEE]->(w:MovieWatchlistEntry)`. Resolve the film through
+`(me:WorldsUser)-[:WANTS_TO_SEE]->(w:MovieWatchlistEntry)`. Resolve the film through
 OMDb, read the current user's id, then create/merge the stable per-user entry:
 
 ```js
 const film = await gateway.omdb.getMovie({ t: "The Big Sleep" });
 const meResult = await gateway.kg.query({
-  cypher: "MATCH (me:AssistantUser) RETURN me.id AS id LIMIT 1", params: "{}"
+  cypher: "MATCH (me:WorldsUser) RETURN me.id AS id LIMIT 1", params: "{}"
 });
 const me = ((meResult && meResult.rows) || meResult || [])[0] || {};
 await gateway.repository.createEntry({ type: "MovieWatchlistEntry", data: {
@@ -214,7 +214,7 @@ await gateway.repository.createEntry({ type: "MovieWatchlistEntry", data: {
 List it with a stored-data query (no API call needed):
 
 ```cypher
-MATCH (me:AssistantUser)-[:WANTS_TO_SEE]->(w:MovieWatchlistEntry)
+MATCH (me:WorldsUser)-[:WANTS_TO_SEE]->(w:MovieWatchlistEntry)
 RETURN w ORDER BY w.addedOn DESC
 ```
 

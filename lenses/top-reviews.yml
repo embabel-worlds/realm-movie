@@ -10,7 +10,7 @@ spec:
   kind: cypherscript
   script: |
     const { rows: top } = await gateway.kg.query({
-      cypher: `MATCH (me:AssistantUser)-[:RATED]->(rt:MovieRating)
+      cypher: `MATCH (me:WorldsUser)-[:RATED]->(rt:MovieRating)
                RETURN rt.title AS title, rt.rating AS rating
                ORDER BY rt.rating DESC, rt.title ASC LIMIT 3`,
       params: JSON.stringify({}),

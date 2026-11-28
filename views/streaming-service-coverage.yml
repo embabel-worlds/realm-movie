@@ -28,7 +28,7 @@
       default: 25
       description: "Maximum favourites to check, highest-rated first; also caps live availability calls."
   cypher: |
-    MATCH (me:AssistantUser)-[:RATED]->(rt:MovieRating)
+    MATCH (me:WorldsUser)-[:RATED]->(rt:MovieRating)
     WHERE rt.rating >= $minRating AND rt.imdbId IS NOT NULL
     WITH me, rt ORDER BY rt.rating DESC, rt.title ASC LIMIT $maxFavorites
     WITH me, collect(rt) AS favorites

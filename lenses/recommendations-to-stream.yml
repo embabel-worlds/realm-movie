@@ -12,7 +12,7 @@ spec:
   kind: cypherscript
   script: |
     const { rows } = await gateway.kg.query({
-      cypher: `MATCH (me:AssistantUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary)
+      cypher: `MATCH (me:WorldsUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary)
                MATCH (ts)-[:SUGGESTS]->(m:Movie)
                WHERE NOT EXISTS { (me)-[:RATED]->(seen:MovieRating) WHERE seen.imdbId = m.imdbId }
                OPTIONAL MATCH (m)-[:AVAILABLE_ON]->(s:StreamingService)

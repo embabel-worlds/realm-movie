@@ -54,7 +54,7 @@ function buildRating(host, imdbId, title, gw) {
   // The current user's own Person id + name — the rater for a rating made from this card.
   const currentUser = async () => {
     if (me) return me;
-    const res = await gw.kg.query({ cypher: 'MATCH (u:AssistantUser) RETURN u.id AS id, u.name AS name LIMIT 1', params: JSON.stringify({}) });
+    const res = await gw.kg.query({ cypher: 'MATCH (u:WorldsUser) RETURN u.id AS id, u.name AS name LIMIT 1', params: JSON.stringify({}) });
     const rows = (res && res.rows) ? res.rows : (res || []);
     me = rows[0] || {};
     return me;
@@ -94,7 +94,7 @@ function buildRating(host, imdbId, title, gw) {
 
   // Pre-fill the user's existing rating so re-rating starts where they left off.
   gw.kg.query({
-    cypher: 'MATCH (au:AssistantUser)-[:RATED]->(r:MovieRating) WHERE r.imdbId = $id RETURN r.rating AS rating, r.notes AS notes LIMIT 1',
+    cypher: 'MATCH (au:WorldsUser)-[:RATED]->(r:MovieRating) WHERE r.imdbId = $id RETURN r.rating AS rating, r.notes AS notes LIMIT 1',
     params: JSON.stringify({ id: imdbId }),
   }).then((rows) => {
     const row = rows && rows[0];
