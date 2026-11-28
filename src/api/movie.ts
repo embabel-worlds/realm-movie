@@ -316,7 +316,7 @@ export class Movie extends Entity {
   /** The current user's own Person id + name, read from the scoped graph. */
   private async currentUser(): Promise<CurrentUser> {
     const res = await this.api.kg.query({
-      cypher: "MATCH (me:AssistantUser) RETURN me.id AS id, me.name AS name LIMIT 1",
+      cypher: "MATCH (me:WorldsUser) RETURN me.id AS id, me.name AS name LIMIT 1",
       params: JSON.stringify({}),
     });
     const rows = Array.isArray(res) ? res : res.rows || [];
@@ -350,13 +350,13 @@ export class StreamingService extends Entity {
 /**
  * A streaming service the CURRENT USER subscribes to — the per-user half of the streaming
  * catalog. Created and deleted through the app's country-specific checklist. The user anchor
- * gives `(:AssistantUser)-[:SUBSCRIBES_TO]->(:UserStreamingSubscription)`; filter recommendations
+ * gives `(:WorldsUser)-[:SUBSCRIBES_TO]->(:UserStreamingSubscription)`; filter recommendations
  * to what the user can actually watch by intersecting a Movie's AVAILABLE_ON services on
  * `serviceId`:
  *
  * ```cypher
  * MATCH (m:Movie)-[:AVAILABLE_ON]->(s:StreamingService)
- * WHERE EXISTS { (:AssistantUser)-[:SUBSCRIBES_TO]->(:UserStreamingSubscription {serviceId: s.serviceId}) }
+ * WHERE EXISTS { (:WorldsUser)-[:SUBSCRIBES_TO]->(:UserStreamingSubscription {serviceId: s.serviceId}) }
  * ```
  */
 @Node({ userAnchor: { predicate: "SUBSCRIBES_TO", direction: "from-user" } })
@@ -399,22 +399,22 @@ export class MovieStreamingPreferences extends Entity {
  * cached weekly). Reach it from the user and read `ts.summary`:
  *
  * ```cypher
- * MATCH (me:AssistantUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary) RETURN ts.summary
+ * MATCH (me:WorldsUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary) RETURN ts.summary
  * ```
  */
 @Node({
   // Shared/virtual, not user-OWNED in the persistence sense: like Movie/StreamingService it
-  // is materialized on demand and reached FROM the scoped `(me:AssistantUser)`, so it needs
+  // is materialized on demand and reached FROM the scoped `(me:WorldsUser)`, so it needs
   // no from-user anchor of its own. Movie-prefixed label + edge so this realm's fan-in node
   // can't collide with another realm's summary type.
   userAnchor: false,
 })
 // The fan-IN edge, and the one join in this realm whose ANCHOR the realm does not own —
-// `AssistantUser` is a host type, so there is no class to hang a @Relationship field on.
+// `WorldsUser` is a host type, so there is no class to hang a @Relationship field on.
 // keyField is the user's `id` (== the world scope key), echoed by the producer into
 // `anchorKey` so the one node links back.
 @VirtualJoin({
-  anchorLabel: "AssistantUser",
+  anchorLabel: "WorldsUser",
   relationship: "HAS_MOVIE_TASTE_SUMMARY",
   keyField: "id",
   recordKeyField: "anchorKey",
@@ -450,7 +450,7 @@ export class MovieTasteSummary extends Entity {
    * I like" list.
    *
    * ```cypher
-   * MATCH (me:AssistantUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary)-[:SUGGESTS]->(m:Movie)
+   * MATCH (me:WorldsUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary)-[:SUGGESTS]->(m:Movie)
    * WHERE NOT EXISTS { (me)-[:RATED]->(seen:MovieRating) WHERE seen.imdbId = m.imdbId }
    * RETURN DISTINCT m
    * ```
@@ -490,7 +490,7 @@ export class MovieTasteSummary extends Entity {
  * &lt;A&gt; and &lt;B&gt; would both like".
  *
  * Every rating hangs off a Person by `(Person)-[:RATED]->(MovieRating)`. The current user's
- * own ratings anchor on their AssistantUser node, which ALSO carries the `Person` label — so
+ * own ratings anchor on their WorldsUser node, which ALSO carries the `Person` label — so
  * the SAME edge and direction serve "me" and everyone else, and a two-person query is one
  * uniform join:
  *
@@ -547,7 +547,7 @@ export class MovieRating extends Entity {
    * traversable path, so "top 3 rated films and their reviews" is a single query:
    *
    * ```cypher
-   * MATCH (u:AssistantUser)-[:RATED]->(rt:MovieRating) WITH rt ORDER BY rt.rating DESC LIMIT 3
+   * MATCH (u:WorldsUser)-[:RATED]->(rt:MovieRating) WITH rt ORDER BY rt.rating DESC LIMIT 3
    * MATCH (rt)-[:OF]->(m:Movie)-[:HAS_REVIEW]->(r:MovieReview) RETURN m.title, r.title, r.score
    * ```
    */
@@ -584,7 +584,7 @@ export class MovieRating extends Entity {
 
 /**
  * One film the current user wants to see. This is a REAL persisted node, reached through
- * `(me:AssistantUser)-[:WANTS_TO_SEE]->(entry:MovieWatchlistEntry)`. Film metadata is copied
+ * `(me:WorldsUser)-[:WANTS_TO_SEE]->(entry:MovieWatchlistEntry)`. Film metadata is copied
  * onto the entry for fast list rendering; the virtual `OF` hop resolves the canonical Movie
  * from IMDb when a query needs the full movie graph.
  */
