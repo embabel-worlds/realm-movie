@@ -90,7 +90,7 @@
 # remote producer over OMDb's getMovie(i=imdbId). This lets a query cross from a rating to the film's full
 # metadata (and onward to reviews/streaming) WITHOUT the user having pre-materialized the Movie: the rating
 # carries only imdbId + title, so
-#   MATCH (u:AssistantUser)-[:RATED]->(rt:MovieRating) WITH rt ORDER BY rt.rating DESC LIMIT 3
+#   MATCH (u:WorldsUser)-[:RATED]->(rt:MovieRating) WITH rt ORDER BY rt.rating DESC LIMIT 3
 #   MATCH (rt)-[:OF]->(m:Movie)-[:HAS_REVIEW]->(r:MovieReview) RETURN m.title, r.title, r.score
 # resolves the top-3 rated films then their reviews in ONE query. echoKeyAs is unnecessary — OMDb returns the
 # canonical imdbID (projected to imdbId), which equals the queried key, so OF links back by imdbId. Static
@@ -168,9 +168,9 @@
   edgeType: HAS_MOVIE_TASTE_SUMMARY
   identityField: userId           # one summary per user (MERGE on the workspace id folds the identity spellings)
   anchorKeyField: anchorKey       # the join's recordKeyField — echoes each received anchor-identity spelling so
-                                  # every email of (me:AssistantUser) links to the single node
+                                  # every email of (me:WorldsUser) links to the single node
   collect:
-    anchorLabel: AssistantUser
+    anchorLabel: WorldsUser
     via: RATED
     targetLabel: MovieRating
     # One text item per rating. ALL ratings count — a 2/10 is taste signal (what they avoid), not noise.

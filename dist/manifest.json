@@ -744,7 +744,7 @@
       },
       "virtualJoins": [
         {
-          "anchorLabel": "AssistantUser",
+          "anchorLabel": "WorldsUser",
           "relationship": "HAS_MOVIE_TASTE_SUMMARY",
           "keyField": "id",
           "recordKeyField": "anchorKey",

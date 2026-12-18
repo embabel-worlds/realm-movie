@@ -475,7 +475,7 @@
 
       <h3 class="step">Films you've rated</h3>
       <div class="why">A plain traversal. Every rating hangs off you and points at a Movie whose metadata came from OMDb. The <span class="meta">$q = ''</span> guard lets one query serve both the unfiltered list and the search box.</div>
-      <pre class="cy">MATCH (me:AssistantUser)-[:RATED]-&gt;(rt:MovieRating)-[:OF]-&gt;(m:Movie)
+      <pre class="cy">MATCH (me:WorldsUser)-[:RATED]-&gt;(rt:MovieRating)-[:OF]-&gt;(m:Movie)
 WHERE $q = ''
    OR toLower(m.title)    CONTAINS toLower($q)
    OR toLower(m.director) CONTAINS toLower($q)
@@ -498,20 +498,20 @@ LIMIT 200</pre>
 
       <h3 class="step">Want to See</h3>
       <div class="why">This is saved graph data, not a browser bookmark. Each film becomes one <span class="meta">MovieWatchlistEntry</span> anchored to you by <span class="meta">WANTS_TO_SEE</span>; the user-and-IMDb identity prevents duplicates.</div>
-      <pre class="cy">MATCH (me:AssistantUser)-[:WANTS_TO_SEE]-&gt;(w:MovieWatchlistEntry)
+      <pre class="cy">MATCH (me:WorldsUser)-[:WANTS_TO_SEE]-&gt;(w:MovieWatchlistEntry)
 RETURN w ORDER BY w.addedOn DESC</pre>
 
       <h3 class="step">Everything you've already seen</h3>
       <div class="why">Loaded once at startup into a set of IMDb ids and normalised titles. Every recommendation and every "More like this" result is filtered against it, so nothing you've rated can come back as a suggestion.</div>
-      <pre class="cy">MATCH (me:AssistantUser)-[:RATED]-&gt;(rt:MovieRating)-[:OF]-&gt;(m:Movie)
+      <pre class="cy">MATCH (me:WorldsUser)-[:RATED]-&gt;(rt:MovieRating)-[:OF]-&gt;(m:Movie)
 RETURN m.imdbId AS imdbId, m.title AS title
 LIMIT 1000</pre>
 
       <h3 class="step">Your streaming subscriptions</h3>
       <div class="why">Your country and checked services are stored in the graph. The country determines which catalogue every Where-to-watch request reads; subscriptions mark the services you already hold as <span class="yours">yours</span>.</div>
-      <pre class="cy">MATCH (me:AssistantUser)-[:HAS_MOVIE_STREAMING_PREFERENCES]-&gt;(p:MovieStreamingPreferences)
+      <pre class="cy">MATCH (me:WorldsUser)-[:HAS_MOVIE_STREAMING_PREFERENCES]-&gt;(p:MovieStreamingPreferences)
 RETURN p.countryCode AS code, p.countryName AS name</pre>
-      <pre class="cy">MATCH (me:AssistantUser)-[:SUBSCRIBES_TO]-&gt;(s:UserStreamingSubscription)
+      <pre class="cy">MATCH (me:WorldsUser)-[:SUBSCRIBES_TO]-&gt;(s:UserStreamingSubscription)
 RETURN s.serviceId AS id, s.serviceName AS name
 LIMIT 50</pre>
       <div class="why">The checklist itself comes from the provider's live country catalogue, then each check or uncheck creates or deletes the corresponding subscription node.</div>
@@ -527,7 +527,7 @@ gateway.repository.createEntry({
 
       <h3 class="step">Your taste portrait</h3>
       <div class="why">There is no stored summary node. Following <span class="meta">HAS_MOVIE_TASTE_SUMMARY</span> reads across all your ratings and composes the portrait at query time, then caches it.</div>
-      <pre class="cy">MATCH (me:AssistantUser)-[:HAS_MOVIE_TASTE_SUMMARY]-&gt;(ts:MovieTasteSummary)
+      <pre class="cy">MATCH (me:WorldsUser)-[:HAS_MOVIE_TASTE_SUMMARY]-&gt;(ts:MovieTasteSummary)
 RETURN ts.summary AS summary, ts.count AS count</pre>
 
       <h3 class="step">Films like… / More like this (saved view)</h3>
@@ -543,7 +543,7 @@ RETURN x LIMIT 12
 
       <h3 class="step">Chosen for you</h3>
       <div class="why">A two-stage virtual chain, anchored on your whole taste rather than one film. Following <span class="meta">HAS_MOVIE_TASTE_SUMMARY</span> materialises the taste portrait above; following <span class="meta">SUGGESTS</span> from it generates films matching the portrait's through-lines. Your typed steer is appended to the slider's hint and flows into the generator as the <span class="meta">ai.hint</span> directive.</div>
-      <pre class="cy">MATCH (me:AssistantUser)-[:HAS_MOVIE_TASTE_SUMMARY]-&gt;(ts:MovieTasteSummary)
+      <pre class="cy">MATCH (me:WorldsUser)-[:HAS_MOVIE_TASTE_SUMMARY]-&gt;(ts:MovieTasteSummary)
 MATCH (ts)-[:SUGGESTS {ai: {hint: $steer}}]-&gt;(m:Movie)
 WHERE NOT EXISTS { (me)-[:RATED]-&gt;(seen:MovieRating)
                    WHERE seen.imdbId = m.imdbId }
@@ -900,7 +900,7 @@ document.addEventListener('click',function(ev){
 
 async function loadSeen(){
   try{
-    var r=await gateway.kg.query({cypher:"MATCH (me:AssistantUser)-[:RATED]->(rt:MovieRating) RETURN rt.imdbId AS imdbId, rt.title AS title",params:"{}"});
+    var r=await gateway.kg.query({cypher:"MATCH (me:WorldsUser)-[:RATED]->(rt:MovieRating) RETURN rt.imdbId AS imdbId, rt.title AS title",params:"{}"});
     r.rows.forEach(function(row){
       if(row.imdbId) SEEN_IDS[row.imdbId]=true;
       if(row.title) SEEN_TITLES[titleKey(row.title)]=true;
@@ -923,7 +923,7 @@ function syncRatingStarter(){
 async function loadSubscriptions(){
   MY_SERVICES={}; MY_SERVICE_ENTRIES={};
   try{
-    var r=await gateway.kg.query({cypher:"MATCH (me:AssistantUser)-[:SUBSCRIBES_TO]->(s:UserStreamingSubscription) RETURN s.id AS entryId, s.serviceId AS id, s.serviceName AS name LIMIT 100",params:"{}"});
+    var r=await gateway.kg.query({cypher:"MATCH (me:WorldsUser)-[:SUBSCRIBES_TO]->(s:UserStreamingSubscription) RETURN s.id AS entryId, s.serviceId AS id, s.serviceName AS name LIMIT 100",params:"{}"});
     (r.rows||[]).forEach(function(row){
       if(!row.id) return;
       MY_SERVICES[row.id]=row.name;
@@ -1003,7 +1003,7 @@ function renderStreamingServices(){
 async function loadStreamingPreference(){
   try{
     var result=await gateway.kg.query({
-      cypher:"MATCH (me:AssistantUser)-[:HAS_MOVIE_STREAMING_PREFERENCES]->(p:MovieStreamingPreferences) RETURN p.countryCode AS code, p.countryName AS name LIMIT 1",
+      cypher:"MATCH (me:WorldsUser)-[:HAS_MOVIE_STREAMING_PREFERENCES]->(p:MovieStreamingPreferences) RETURN p.countryCode AS code, p.countryName AS name LIMIT 1",
       params:"{}"
     });
     var row=(result.rows||[])[0];
@@ -1078,7 +1078,7 @@ async function loadWatchlist(){
   var node=el('watchlist-out');
   try{
     var result=await gateway.kg.query({
-      cypher:"MATCH (me:AssistantUser)-[:WANTS_TO_SEE]->(w:MovieWatchlistEntry) RETURN w.imdbId AS imdbId, w.title AS title, w.year AS year, w.director AS director, w.genre AS genre, w.poster AS poster, w.plot AS plot, w.addedOn AS addedOn ORDER BY w.addedOn DESC LIMIT 200",
+      cypher:"MATCH (me:WorldsUser)-[:WANTS_TO_SEE]->(w:MovieWatchlistEntry) RETURN w.imdbId AS imdbId, w.title AS title, w.year AS year, w.director AS director, w.genre AS genre, w.poster AS poster, w.plot AS plot, w.addedOn AS addedOn ORDER BY w.addedOn DESC LIMIT 200",
       params:"{}"
     });
     var films=(result.rows||[]).map(normalise);
@@ -1250,7 +1250,7 @@ async function loadRated(){
   try{
     var q=el('q-rated').value.trim();
     var r=await kgQueryWithProgress({
-      cypher:"MATCH (me:AssistantUser)-[:RATED]->(rt:MovieRating)-[:OF]->(m:Movie) WHERE $q = '' OR toLower(m.title) CONTAINS toLower($q) OR toLower(m.director) CONTAINS toLower($q) RETURN m.title AS title, m.year AS year, m.director AS director, m.genre AS genre, m.imdbId AS imdbId, m.poster AS poster, m.plot AS plot, rt.rating AS rating, rt.notes AS notes, rt.watchedOn AS watchedOn ORDER BY rt.rating DESC, m.title ASC LIMIT 200",
+      cypher:"MATCH (me:WorldsUser)-[:RATED]->(rt:MovieRating)-[:OF]->(m:Movie) WHERE $q = '' OR toLower(m.title) CONTAINS toLower($q) OR toLower(m.director) CONTAINS toLower($q) RETURN m.title AS title, m.year AS year, m.director AS director, m.genre AS genre, m.imdbId AS imdbId, m.poster AS poster, m.plot AS plot, rt.rating AS rating, rt.notes AS notes, rt.watchedOn AS watchedOn ORDER BY rt.rating DESC, m.title ASC LIMIT 200",
       params:JSON.stringify({q:q})
     },node);
     if(r.warnings&&r.warnings.length){node.innerHTML='<div class="err">'+escapeHtml(r.warnings.join(' · '))+'</div>';return;}
@@ -1268,7 +1268,7 @@ async function loadRated(){
 async function loadTaste(){
   var node=el('taste-out'); busy(node,'Reading your taste…','Reading your ratings and refreshing your taste portrait…');
   try{
-    var r=await kgQueryWithProgress({cypher:"MATCH (me:AssistantUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary) RETURN ts.summary AS summary, ts.count AS count",params:"{}"},node);
+    var r=await kgQueryWithProgress({cypher:"MATCH (me:WorldsUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary) RETURN ts.summary AS summary, ts.count AS count",params:"{}"},node);
     if(!r.rows.length||!r.rows[0].summary){node.innerHTML='<div class="note">Rate a few films and a portrait of your taste will appear here.</div>';return;}
     node.innerHTML=escapeHtml(r.rows[0].summary)+'<div class="meta" style="margin-top:8px">drawn from '+escapeHtml(String(r.rows[0].count))+' rated film(s)</div>';
   }catch(e){fail(node,e);}
@@ -1297,7 +1297,7 @@ async function loadRecs(){
     var steer=el('q-steer').value.trim();
     var hint=band.hint+(steer?('; also: '+steer):'');
     var r=await kgQueryWithProgress({
-      cypher:"MATCH (me:AssistantUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary) "+
+      cypher:"MATCH (me:WorldsUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary) "+
         "MATCH (ts)-[:SUGGESTS {ai: {hint: $steer}}]->(m:Movie) "+
         "WHERE NOT EXISTS { (me)-[:RATED]->(seen:MovieRating) WHERE seen.imdbId = m.imdbId } "+
         "AND m.year >= $minYear AND m.year <= $maxYear "+
@@ -1441,7 +1441,7 @@ async function searchRatingFilms(){
           var film=filmFromOmdb(details);
           try{
             var prior=await gateway.kg.query({
-              cypher:'MATCH (me:AssistantUser)-[:RATED]->(r:MovieRating) WHERE r.imdbId = $id RETURN r.rating AS rating, r.notes AS notes, r.watchedOn AS watchedOn LIMIT 1',
+              cypher:'MATCH (me:WorldsUser)-[:RATED]->(r:MovieRating) WHERE r.imdbId = $id RETURN r.rating AS rating, r.notes AS notes, r.watchedOn AS watchedOn LIMIT 1',
               params:JSON.stringify({id:film.imdbId})
             });
             var priorRows=(prior&&prior.rows)||prior||[];
@@ -1459,7 +1459,7 @@ async function searchRatingFilms(){
 
 async function currentRatingUser(){
   if(currentUserCache) return currentUserCache;
-  var response=await gateway.kg.query({cypher:'MATCH (me:AssistantUser) RETURN me.id AS id, me.name AS name LIMIT 1',params:'{}'});
+  var response=await gateway.kg.query({cypher:'MATCH (me:WorldsUser) RETURN me.id AS id, me.name AS name LIMIT 1',params:'{}'});
   var rows=(response&&response.rows)||response||[];
   currentUserCache=rows[0]||{};
   return currentUserCache;
@@ -1528,7 +1528,7 @@ async function ask(){
   try{
     var ctx='';
     try{
-      var t=await gateway.kg.query({cypher:"MATCH (me:AssistantUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary) RETURN ts.summary AS summary",params:"{}"});
+      var t=await gateway.kg.query({cypher:"MATCH (me:WorldsUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary) RETURN ts.summary AS summary",params:"{}"});
       if(t.rows.length) ctx='The viewer\u2019s taste: '+t.rows[0].summary;
     }catch(ignored){ ctx=''; }
     var ans=await gateway.ai.complete({

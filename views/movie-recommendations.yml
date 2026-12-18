@@ -1,7 +1,7 @@
 # Named Cypher VIEWS (no JavaScript) — they appear in the Cypher console's Views list and run as
 # `MATCH (v:<Name>) RETURN v`, returning entity-card nodes. The SIMILAR_TO / AVAILABLE_ON /
 # HAS_MOVIE_TASTE_SUMMARY edges are virtual: they materialize on demand when the view body runs, inside the
-# scoped, rolled-back read. `(me:AssistantUser)` is NAMED so the scope rewriter binds it to the current user
+# scoped, rolled-back read. `(me:WorldsUser)` is NAMED so the scope rewriter binds it to the current user
 # (private MovieRating never leaks across users). The taste summary USED to need a JS lens (an inline LLM call);
 # now that it is the `MovieTasteSummary` virtual NODE, the LLM reduction happens in the producer and this stays
 # pure Cypher too (see MyFilmTaste below). Per-service tagging still needs a lens — see ../lenses/.
@@ -25,7 +25,7 @@
       default: 1
       description: "Only include films you rated at least this (1-10)."
   cypher: |
-    MATCH (me:AssistantUser)-[:RATED]->(rt:MovieRating) WHERE rt.rating >= $minRating
+    MATCH (me:WorldsUser)-[:RATED]->(rt:MovieRating) WHERE rt.rating >= $minRating
     WITH rt ORDER BY rt.rating DESC, rt.title ASC LIMIT $limit
     MATCH (rt)-[:OF]->(m:Movie)
     RETURN DISTINCT m
@@ -71,7 +71,7 @@
       default: 240
       description: "Only include films at most this many minutes long."
   cypher: |
-    MATCH (me:AssistantUser)
+    MATCH (me:WorldsUser)
     MATCH (rt:MovieRating {title: $movie})-[:SIMILAR_TO {ai: {hint: $steer}}]->(m:Movie)
     WHERE NOT EXISTS { (me)-[:RATED]->(seen:MovieRating) WHERE seen.imdbId = m.imdbId }
       AND toLower(m.title) <> toLower($movie)
@@ -114,7 +114,7 @@
       default: 240
       description: "Only include films at most this many minutes long."
   cypher: |
-    MATCH (me:AssistantUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary)
+    MATCH (me:WorldsUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary)
     MATCH (ts)-[:SUGGESTS {ai: {hint: $steer}}]->(m:Movie)
     WHERE NOT EXISTS { (me)-[:RATED]->(seen:MovieRating) WHERE seen.imdbId = m.imdbId }
       AND m.year >= $minYear AND m.year <= $maxYear
@@ -151,7 +151,7 @@
       default: 240
       description: "Only include films at most this many minutes long."
   cypher: |
-    MATCH (me:AssistantUser)-[:RATED]->(rt:MovieRating) WHERE rt.rating <= 4
+    MATCH (me:WorldsUser)-[:RATED]->(rt:MovieRating) WHERE rt.rating <= 4
     MATCH (rt)-[:SIMILAR_TO]->(m:Movie)
     WHERE NOT EXISTS { (me)-[:RATED]->(seen:MovieRating) WHERE seen.imdbId = m.imdbId }
       AND m.year >= $minYear AND m.year <= $maxYear
@@ -184,7 +184,7 @@
       default: 240
       description: "Only include films at most this many minutes long."
   cypher: |
-    MATCH (me:AssistantUser)-[:RATED]->(rt:MovieRating) WHERE rt.rating >= 8
+    MATCH (me:WorldsUser)-[:RATED]->(rt:MovieRating) WHERE rt.rating >= 8
     MATCH (rt)-[:SIMILAR_TO {ai: {hint: $steer}}]->(m:Movie)
     WHERE NOT EXISTS { (me)-[:RATED]->(seen:MovieRating) WHERE seen.imdbId = m.imdbId }
       AND m.genre CONTAINS 'Noir'
@@ -207,7 +207,7 @@
       default: "the warm, erudite voice of film critic Roger Ebert"
       description: "The register the summary is written in — e.g. 'second person, brisk', 'a noir narrator'."
   cypher: |
-    MATCH (me:AssistantUser)-[:HAS_MOVIE_TASTE_SUMMARY {ai: {voice: $voice}}]->(ts:MovieTasteSummary)
+    MATCH (me:WorldsUser)-[:HAS_MOVIE_TASTE_SUMMARY {ai: {voice: $voice}}]->(ts:MovieTasteSummary)
     RETURN ts
 
 # Recommendations from your taste AS A WHOLE — a two-stage virtual chain: the MovieTasteSummary node
@@ -243,7 +243,7 @@
       default: 240
       description: "Only include films at most this many minutes long."
   cypher: |
-    MATCH (me:AssistantUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary)
+    MATCH (me:WorldsUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary)
     MATCH (ts)-[:SUGGESTS {ai: {hint: $steer}}]->(m:Movie)
     WHERE NOT EXISTS { (me)-[:RATED]->(seen:MovieRating) WHERE seen.imdbId = m.imdbId }
       AND m.year >= $minYear AND m.year <= $maxYear
@@ -284,7 +284,7 @@
       default: 240
       description: "Only include films at most this many minutes long."
   cypher: |
-    MATCH (me:AssistantUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary)
+    MATCH (me:WorldsUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary)
     MATCH (ts)-[:SUGGESTS_NEW {ai: {hint: $steer}}]->(m:Movie)
     WHERE NOT EXISTS { (me)-[:RATED]->(seen:MovieRating) WHERE seen.imdbId = m.imdbId }
       AND m.year >= $minYear AND m.year <= $maxYear
@@ -293,7 +293,7 @@
 
 # ── Multi-person views ──────────────────────────────────────────────────────────────────────
 # A MovieRating carries `raterName`/`raterId`, and every rating hangs off its rater by
-# `(Person)-[:RATED]->(MovieRating)` — the current user's own ratings included (their AssistantUser
+# `(Person)-[:RATED]->(MovieRating)` — the current user's own ratings included (their WorldsUser
 # node is also a Person). So "who rated what" and "what would two people both like" are plain reads over
 # MovieRating; no traversal needed since the rater is denormalised onto the rating. MovieRating is a private
 # type, so the scope rewriter still confines every row to your own workspace.
