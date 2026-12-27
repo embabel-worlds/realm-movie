@@ -99,6 +99,25 @@ describe("Movie.saveForLater", () => {
       }),
     });
   });
+
+  it("reads the current user from a bare array of rows too", async () => {
+    const createEntry = vi.fn().mockResolvedValue({ id: "watch1" });
+    const query = vi.fn().mockResolvedValue([{ id: "rod_johnson_assistant" }]);
+    const movie = entityForTest(Movie, { imdbId: "tt0038355" }, { repository: { createEntry }, kg: { query } });
+
+    await movie.saveForLater();
+
+    expect(createEntry.mock.calls[0][0].data.watchlistKey).toBe("rod_johnson_assistant::tt0038355");
+  });
+
+  it("saves nothing when the current user can't be resolved", async () => {
+    const createEntry = vi.fn();
+    const query = vi.fn().mockResolvedValue({ rows: [] });
+    const movie = entityForTest(Movie, { imdbId: "tt0038355" }, { repository: { createEntry }, kg: { query } });
+
+    await expect(movie.saveForLater()).rejects.toThrow("The current user could not be resolved.");
+    expect(createEntry).not.toHaveBeenCalled();
+  });
 });
 
 describe("Movie.neighbors (inherited from Entity)", () => {

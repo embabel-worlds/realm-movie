@@ -31,3 +31,12 @@ describe("dist/manifest.json", () => {
     }
   });
 });
+
+describe("types/movies.yml", () => {
+  // The host pairs a type with its class by name, so a rename in one alone would lose the type's methods.
+  it("declares exactly the types the classes are named after", () => {
+    const yml = readFileSync(new URL("../types/movies.yml", import.meta.url), "utf8");
+    const declared = [...yml.matchAll(/^- name: (\S+)$/gm)].map(([, name]) => name);
+    expect(declared.sort()).toEqual(classes.map(([name]) => name).sort());
+  });
+});

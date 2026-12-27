@@ -352,4 +352,5 @@ is installed, and `dist/handlers.wasm` is gitignored.
 
 **Adding a method:** add an `async` method to its class in `wasm/handlers.ts`, list
 it in `dist/manifest.json`, and add a test in `tests/`. A new type goes in
-`types/movies.yml`.
+`types/movies.yml`, with a class of the same name in `wasm/handlers.ts` and its
+`neighbors` entry in the manifest.
