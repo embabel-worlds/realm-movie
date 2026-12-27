@@ -1,6 +1,10 @@
 # The realm's graph model: every type's identity, properties, edges and user anchor. The methods
 # the types answer to are in wasm/handlers.ts. An edge is declared on the type it leads TO, and
 # names its anchor.
+#
+# No type here is keyed by `userId`, `worldId`, `workspaceId` or `visibleTo`: the world sets those
+# itself, to say whose a node is. A type with one record per user names its key for what it holds
+# (`preferencesFor`, `summaryFor`), and the value is the user's id. tests/keys.test.ts checks this.
 
 # No stored `imdbUrl`: OMDb doesn't return one, but it is derivable from the id in a query —
 # `'https://www.imdb.com/title/' + m.imdbId + '/' AS imdbUrl`.
@@ -158,10 +162,12 @@
     predicate: HAS_MOVIE_STREAMING_PREFERENCES
     direction: from-user
   properties:
-    userId:
+    # Was `userId`. A stored node's id comes from the value and not from this name, so the record a
+    # world already holds is the one the next save updates.
+    preferencesFor:
       identity: true
       required: true
-      description: "Current user's id. One identity means changing country updates this node in place."
+      description: "The user these preferences are for: the current user's id. One identity means changing country updates this node in place."
     countryCode:
       required: true
       description: "ISO-3166 alpha-2 country code, lowercase."
@@ -187,7 +193,7 @@
   # can't collide with another realm's summary type.
   userAnchor: false
   properties:
-    userId:
+    summaryFor:
       identity: true
       required: true
       description: "The user this summary is for — the identity key, so there is exactly ONE MovieTasteSummary per user."
@@ -204,7 +210,7 @@
   virtualJoins:
     # The fan-IN edge, and the one join in this realm whose ANCHOR the realm does not own.
     # keyField is the user's `id` (== the world scope key), echoed by the producer into
-    # `anchorKey` so the one node links back.
+    # `anchorKey` so the one node links back. The node's own key is `summaryFor`.
     - anchorLabel: AssistantUser
       relationship: HAS_MOVIE_TASTE_SUMMARY
       keyField: id
