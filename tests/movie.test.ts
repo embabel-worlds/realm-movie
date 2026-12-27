@@ -6,9 +6,8 @@
  * the right underlying gateway op with the right args.
  */
 import { describe, it, expect, vi } from "vitest";
-import { entityForTest, mockGateway } from "@embabel/runtime-types";
-import type { GenericGatewayContext } from "@embabel/runtime-types";
-import { Movie } from "../src/api/movie";
+import { Movie } from "../wasm/handlers";
+import { entityForTest } from "./realm-types";
 
 describe("Movie.streaming", () => {
   it("reads the movie's imdbId and the country arg, calls streamingAvailability.getShow", async () => {
@@ -18,7 +17,7 @@ describe("Movie.streaming", () => {
     const movie = entityForTest(
       Movie,
       { imdbId: "tt0113451" },
-      mockGateway<GenericGatewayContext>({ streamingAvailability: { getShow } }),
+      { streamingAvailability: { getShow } },
     );
 
     const r = await movie.streaming({ country: "au" });
@@ -34,7 +33,7 @@ describe("Movie.details", () => {
     const movie = entityForTest(
       Movie,
       { imdbId: "tt0113451" },
-      mockGateway<GenericGatewayContext>({ omdb: { getMovie } }),
+      { omdb: { getMovie } },
     );
 
     const r = await movie.details();
@@ -51,7 +50,7 @@ describe("Movie.rate", () => {
     const movie = entityForTest(
       Movie,
       { imdbId: "tt0113451", title: "Jade" },
-      mockGateway<GenericGatewayContext>({ repository: { createEntry }, kg: { query } }),
+      { repository: { createEntry }, kg: { query } },
     );
 
     await movie.rate({ rating: 7, notes: "messy but fun" });
@@ -83,7 +82,7 @@ describe("Movie.saveForLater", () => {
         director: "Howard Hawks", genre: "Crime, Film-Noir", poster: "https://poster.example/big-sleep.jpg",
         plot: "Philip Marlowe is drawn into the affairs of the Sternwood family.",
       },
-      mockGateway<GenericGatewayContext>({ repository: { createEntry }, kg: { query } }),
+      { repository: { createEntry }, kg: { query } },
     );
 
     await movie.saveForLater();
@@ -100,6 +99,25 @@ describe("Movie.saveForLater", () => {
       }),
     });
   });
+
+  it("reads the current user from a bare array of rows too", async () => {
+    const createEntry = vi.fn().mockResolvedValue({ id: "watch1" });
+    const query = vi.fn().mockResolvedValue([{ id: "rod_johnson_assistant" }]);
+    const movie = entityForTest(Movie, { imdbId: "tt0038355" }, { repository: { createEntry }, kg: { query } });
+
+    await movie.saveForLater();
+
+    expect(createEntry.mock.calls[0][0].data.watchlistKey).toBe("rod_johnson_assistant::tt0038355");
+  });
+
+  it("saves nothing when the current user can't be resolved", async () => {
+    const createEntry = vi.fn();
+    const query = vi.fn().mockResolvedValue({ rows: [] });
+    const movie = entityForTest(Movie, { imdbId: "tt0038355" }, { repository: { createEntry }, kg: { query } });
+
+    await expect(movie.saveForLater()).rejects.toThrow("The current user could not be resolved.");
+    expect(createEntry).not.toHaveBeenCalled();
+  });
 });
 
 describe("Movie.neighbors (inherited from Entity)", () => {
@@ -108,7 +126,7 @@ describe("Movie.neighbors (inherited from Entity)", () => {
     const movie = entityForTest(
       Movie,
       { id: "movie-tt0113451", imdbId: "tt0113451" },
-      mockGateway<GenericGatewayContext>({ kg: { neighbors } }),
+      { kg: { neighbors } },
     );
 
     const r = await movie.neighbors({ hops: 2 });
