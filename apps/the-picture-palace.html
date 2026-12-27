@@ -1042,7 +1042,7 @@ async function saveStreamingCountry(){
     if(!me.id) throw new Error('Your user profile could not be found.');
     var selected=STREAMING_COUNTRIES[next]||{};
     await gateway.repository.createEntry({type:'MovieStreamingPreferences',data:{
-      userId:me.id,countryCode:next,countryName:selected.name||next.toUpperCase(),updatedAt:new Date().toISOString()
+      preferencesFor:me.id,countryCode:next,countryName:selected.name||next.toUpperCase(),updatedAt:new Date().toISOString()
     }});
     COUNTRY=next;
     renderStreamingServices();

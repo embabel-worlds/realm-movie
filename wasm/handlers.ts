@@ -51,8 +51,8 @@ export interface MovieWatchlistInput {
 
 /** The current user's country for streaming availability lookups. */
 export interface MovieStreamingPreferencesInput {
-  /** Current user's graph id; one stable preferences record per user. */
-  userId: string;
+  /** Identity key: the current user's graph id, so there is one preferences record per user. */
+  preferencesFor: string;
   /** ISO-3166 alpha-2 country code, lowercase (for example `au` or `us`). */
   countryCode: string;
   /** Display name retained for immediate UI and conversational recall. */

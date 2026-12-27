@@ -166,7 +166,7 @@
 - name: movieTasteSummary
   kind: aggregate
   edgeType: HAS_MOVIE_TASTE_SUMMARY
-  identityField: userId           # one summary per user (MERGE on the workspace id folds the identity spellings)
+  identityField: summaryFor       # one summary per user (MERGE on the workspace id folds the identity spellings)
   anchorKeyField: anchorKey       # the join's recordKeyField — echoes each received anchor-identity spelling so
                                   # every email of (me:AssistantUser) links to the single node
   collect:
@@ -196,7 +196,7 @@
   kind: generative
   edgeType: SUGGESTS
   identityField: imdbId
-  anchorKeyField: fromTaste        # echoes the summary key so every pick links back to the one MovieTasteSummary
+  anchorKeyField: fromTaste        # echoes the summary's text, which the join is keyed by, so every pick links back to the one MovieTasteSummary
   nameField: title
   volatility: static
   confidenceFloor: 0.3
@@ -270,7 +270,7 @@
   kind: generative
   edgeType: SUGGESTS_NEW
   identityField: imdbId
-  anchorKeyField: freshFromTaste   # echoes the summary key so every pick links back to the one MovieTasteSummary
+  anchorKeyField: freshFromTaste   # echoes the summary's text, which the join is keyed by, so every pick links back to the one MovieTasteSummary
   nameField: title
   volatility: volatile
   confidenceFloor: 0.3
