@@ -1,3 +1,5 @@
 node_modules/
 .idea/
 *.iml
+# Built from wasm/handlers.ts when the realm is installed.
+dist/handlers.wasm*
