@@ -636,7 +636,7 @@ function escapeHtml(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace
 function stripTags(s){return String(s==null?'':s).replace(/<[^>]*>/g,'');}
 function el(id){return document.getElementById(id);}
 var E=window.embabel;
-var progressTicker=null, unsubscribeProgress=null, progressOperationSeq=0;
+var progressTicker=null, unsubscribeProgress=null;
 
 if(E&&E.progress){
   E.progress.label(function(name){
@@ -680,10 +680,10 @@ function tickProgress(){
   });
 }
 function onProducerProgress(data,kind){
+  // This page's queries carry no operation id, so progress that names one belongs to another page.
+  if(data&&data.operationId) return;
   var now=Date.now();
   progressNodes().forEach(function(progress){
-    var eventOperation=String(data&&data.operationId||''), panelOperation=progress.getAttribute('data-operation-id')||'';
-    if(eventOperation&&panelOperation&&eventOperation!==panelOperation) return;
     progress.setAttribute('data-last-event',String(now));
     var detail=progress.querySelector('.cinema-progress-detail');
     if(detail){detail.textContent=producerProgressText(data,kind);detail.removeAttribute('data-stalled');}
@@ -716,14 +716,13 @@ function ensureProgress(){
   if(E&&E.progress&&!unsubscribeProgress) unsubscribeProgress=E.progress.subscribe(onProducerProgress);
 }
 function busy(node,label,detail){
-  var now=Date.now(), operationId='picture-'+(++progressOperationSeq)+'-'+Math.random().toString(36).slice(2,8);
-  node.innerHTML='<div class="cinema-progress" role="status" aria-live="polite" data-started="'+now+'" data-last-event="'+now+'" data-operation-id="'+operationId+'">'+
+  var now=Date.now();
+  node.innerHTML='<div class="cinema-progress" role="status" aria-live="polite" data-started="'+now+'" data-last-event="'+now+'">'+
     '<div class="film-spool" aria-hidden="true"><span class="film-reel first"></span><span class="film-reel second"></span><span class="film-thread"></span></div>'+
     '<div><div class="cinema-progress-message">'+escapeHtml(label)+'</div><div class="cinema-progress-detail">'+escapeHtml(detail||'Preparing your request…')+'</div>'+
     '<div class="cinema-progress-track" aria-hidden="true"><span class="cinema-progress-fill"></span></div>'+
     '<div class="cinema-progress-meta"><span class="cinema-progress-count">Film spooling</span><span class="cinema-progress-elapsed">0s</span></div></div></div>';
   ensureProgress();
-  return operationId;
 }
 function busyDetail(node,detail){
   var progress=node&&node.querySelector('.cinema-progress'), target=progress&&progress.querySelector('.cinema-progress-detail');
@@ -738,25 +737,6 @@ function friendlyError(e){
   return message;
 }
 function fail(node,e){node.innerHTML='<div class="err">'+escapeHtml(friendlyError(e))+'</div>';}
-
-// The generated gateway currently cannot attach the correlation header that the Virtual Cypher
-// event stream echoes. Keep the same tool endpoint/envelope, but identify each long KG request so
-// its real producer activity paints only the panel that started it.
-async function kgQueryWithProgress(args,node){
-  var progress=node&&node.querySelector('.cinema-progress'), operationId=progress&&progress.getAttribute('data-operation-id');
-  var response=await fetch('/api/v1/tools/kg_query',{
-    method:'POST', credentials:'same-origin',
-    headers:{'content-type':'application/json','X-Embabel-Operation-Id':operationId||''},
-    body:JSON.stringify(args||{})
-  });
-  if(!response.ok){
-    var errorText=await response.text().catch(function(){return '';});
-    throw new Error('tool kg_query HTTP '+response.status+' '+errorText.slice(0,200));
-  }
-  var body=await response.json();
-  if(body&&body.error) throw new Error('tool kg_query error: '+body.error);
-  return body&&body.result;
-}
 
 var COUNTRY='';
 var STREAMING_COUNTRIES={};
@@ -1092,12 +1072,12 @@ async function loadWatchlist(){
   }catch(e){fail(node,e);}
 }
 
-async function fetchLike(title,steer,limit,node,filters){
-  var r=await kgQueryWithProgress({
+async function fetchLike(title,steer,limit,filters){
+  var r=await gateway.kg.query({
     cypher:"MATCH (x:MoviesLike {movie: $movie, steer: $steer, minYear: $minYear, maxYear: $maxYear, minRuntime: $minRuntime, maxRuntime: $maxRuntime}) RETURN x LIMIT "+limit,
     params:JSON.stringify({movie:title,steer:steer,minYear:filters.minYear,maxYear:filters.maxYear,
       minRuntime:filters.minRuntime,maxRuntime:filters.maxRuntime})
-  },node);
+  });
   if(r.warnings&&r.warnings.length) throw new Error(r.warnings.join(' · '));
   return r.rows.map(function(row){return normalise(row.x||row);}).filter(function(m){return !alreadySeen(m);});
 }
@@ -1108,7 +1088,7 @@ async function loadMoreLike(m,box,depth){
   busy(box,'Following the thread from '+m.title+' — '+band.name.toLowerCase()+' picks…',
     'Looking for unseen films from '+discoverFilterLabel(filters)+'…');
   try{
-    var films=await fetchLike(m.title,band.hint,12,box,filters);
+    var films=await fetchLike(m.title,band.hint,12,filters);
     if(!films.length){
       box.innerHTML='<div class="note">Nothing unseen matched these year and length settings. Widen the ranges or push Adventurousness up and try again.</div>';
       return;
@@ -1249,10 +1229,10 @@ async function loadRated(){
   var node=el('rated-out'); busy(node,'Consulting your ratings…','Loading your film diary and filling in movie details…');
   try{
     var q=el('q-rated').value.trim();
-    var r=await kgQueryWithProgress({
+    var r=await gateway.kg.query({
       cypher:"MATCH (me:AssistantUser)-[:RATED]->(rt:MovieRating)-[:OF]->(m:Movie) WHERE $q = '' OR toLower(m.title) CONTAINS toLower($q) OR toLower(m.director) CONTAINS toLower($q) RETURN m.title AS title, m.year AS year, m.director AS director, m.genre AS genre, m.imdbId AS imdbId, m.poster AS poster, m.plot AS plot, rt.rating AS rating, rt.notes AS notes, rt.watchedOn AS watchedOn ORDER BY rt.rating DESC, m.title ASC LIMIT 200",
       params:JSON.stringify({q:q})
-    },node);
+    });
     if(r.warnings&&r.warnings.length){node.innerHTML='<div class="err">'+escapeHtml(r.warnings.join(' · '))+'</div>';return;}
     if(!r.rows.length){
       node.innerHTML='<div class="note">'+(q?'No rated films matched that filter.':'You haven\'t rated a film yet. Start with one you remember well.')+'</div>'+
@@ -1268,7 +1248,7 @@ async function loadRated(){
 async function loadTaste(){
   var node=el('taste-out'); busy(node,'Reading your taste…','Reading your ratings and refreshing your taste portrait…');
   try{
-    var r=await kgQueryWithProgress({cypher:"MATCH (me:AssistantUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary) RETURN ts.summary AS summary, ts.count AS count",params:"{}"},node);
+    var r=await gateway.kg.query({cypher:"MATCH (me:AssistantUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary) RETURN ts.summary AS summary, ts.count AS count",params:"{}"});
     if(!r.rows.length||!r.rows[0].summary){node.innerHTML='<div class="note">Rate a few films and a portrait of your taste will appear here.</div>';return;}
     node.innerHTML=escapeHtml(r.rows[0].summary)+'<div class="meta" style="margin-top:8px">drawn from '+escapeHtml(String(r.rows[0].count))+' rated film(s)</div>';
   }catch(e){fail(node,e);}
@@ -1282,7 +1262,7 @@ async function loadSimilar(){
   busy(node,'Screening the archive — '+band.name.toLowerCase()+' picks…',
     'Looking for unseen films from '+discoverFilterLabel(filters)+'…');
   try{
-    var films=await fetchLike(q,band.hint,12,node,filters);
+    var films=await fetchLike(q,band.hint,12,filters);
     if(!films.length){node.innerHTML='<div class="note">Nothing unseen matched that title and these year and length settings — widen the ranges, try the full title, or choose a bolder setting.</div>';return;}
     renderFilms(node,films.slice(0,10),0);
   }catch(e){fail(node,e);}
@@ -1296,7 +1276,7 @@ async function loadRecs(){
   try{
     var steer=el('q-steer').value.trim();
     var hint=band.hint+(steer?('; also: '+steer):'');
-    var r=await kgQueryWithProgress({
+    var r=await gateway.kg.query({
       cypher:"MATCH (me:AssistantUser)-[:HAS_MOVIE_TASTE_SUMMARY]->(ts:MovieTasteSummary) "+
         "MATCH (ts)-[:SUGGESTS {ai: {hint: $steer}}]->(m:Movie) "+
         "WHERE NOT EXISTS { (me)-[:RATED]->(seen:MovieRating) WHERE seen.imdbId = m.imdbId } "+
@@ -1305,7 +1285,7 @@ async function loadRecs(){
       "RETURN DISTINCT m LIMIT 12",
       params:JSON.stringify({steer:hint,minYear:filters.minYear,maxYear:filters.maxYear,
         minRuntime:filters.minRuntime,maxRuntime:filters.maxRuntime})
-    },node);
+    });
     if(r.warnings&&r.warnings.length){node.innerHTML='<div class="err">'+escapeHtml(r.warnings.join(' · '))+'</div>';return;}
     var films=r.rows.map(function(row){return normalise(row.m||row);}).filter(function(m){return !alreadySeen(m);});
     if(!films.length){node.innerHTML='<div class="note">Nothing unseen matched your taste and these year and length settings. Widen the ranges or push Adventurousness up and try again.</div>';return;}
@@ -1321,11 +1301,11 @@ async function loadNew(){
   try{
     var steer=el('q-new').value.trim();
     var hint=band.hint+(steer?('; also: '+steer):'');
-    var r=await kgQueryWithProgress({
+    var r=await gateway.kg.query({
       cypher:"MATCH (x:NewReleases {steer: $steer, minYear: $minYear, maxYear: $maxYear, minRuntime: $minRuntime, maxRuntime: $maxRuntime}) RETURN x LIMIT 12",
       params:JSON.stringify({steer:hint,minYear:filters.minYear,maxYear:filters.maxYear,
         minRuntime:filters.minRuntime,maxRuntime:filters.maxRuntime})
-    },node);
+    });
     if(r.warnings&&r.warnings.length){node.innerHTML='<div class="err">'+escapeHtml(r.warnings.join(' · '))+'</div>';return;}
     var films=r.rows.map(function(row){return normalise(row.x||row);}).filter(function(m){return !alreadySeen(m);});
     if(!films.length){node.innerHTML='<div class="note">Nothing newly released matched your taste and these year and length settings — widen the ranges or try another steer.</div>';return;}

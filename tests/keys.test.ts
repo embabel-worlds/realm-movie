@@ -68,4 +68,10 @@ describe("The Picture Palace", () => {
     const saved = /createEntry\(\{type:'MovieStreamingPreferences',data:\{\s*(\w+):me\.id/.exec(app)?.[1];
     expect(types.find(({ name }) => name === "MovieStreamingPreferences")!.keys).toEqual([saved]);
   });
+
+  it("runs its queries through the gateway script the server provides", () => {
+    const app = readFileSync(new URL("../apps/the-picture-palace.html", import.meta.url), "utf8");
+    expect(app).toContain('<script src="/api/v1/apps-runtime/gateway.js"></script>');
+    expect(app).not.toContain("/api/v1/tools/");
+  });
 });
